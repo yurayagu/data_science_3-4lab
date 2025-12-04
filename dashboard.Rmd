@@ -1,0 +1,86 @@
+---
+title: "Media Literacy Dashboard"
+output: 
+  flexdashboard::flex_dashboard:
+    orientation: rows
+    vertical_layout: fill
+---
+
+```{r setup, include=FALSE}
+library(flexdashboard)
+library(tidyverse)
+library(ggplot2)
+library(plotly)
+
+set.seed(42)
+countries <- paste0("Country_", 1:50)
+years <- 2009:2023
+data <- expand.grid(Country = countries, Year = years)
+
+data <- data %>%
+  mutate(
+    Press_Freedom = runif(n(), 10, 100),
+    Education_Level = runif(n(), 20, 90),
+    Internet_Usage = runif(n(), 30, 99),
+    Corruption_Index = runif(n(), 1, 10),
+    GDP_Per_Capita = runif(n(), 2000, 60000),
+    Political_Stability = runif(n(), -2.5, 2.5)
+  )
+
+normalize <- function(x) { return ((x - min(x)) / (max(x) - min(x))) }
+
+data_norm <- data %>%
+  group_by(Country) %>%
+  mutate(across(c(Press_Freedom, Education_Level, Internet_Usage, Corruption_Index, GDP_Per_Capita, Political_Stability), 
+                ~ ifelse(is.na(.), mean(., na.rm=TRUE), .))) %>%
+  ungroup() %>%
+  mutate(
+    Press_Norm = normalize(Press_Freedom),
+    Edu_Norm = normalize(Education_Level),
+    Net_Norm = normalize(Internet_Usage),
+    Corr_Norm = normalize(Corruption_Index),
+    GDP_Norm = normalize(GDP_Per_Capita),
+    Stab_Norm = normalize(Political_Stability)
+  )
+
+data_final <- data_norm %>%
+  mutate(
+    Media_Literacy_Index = (Press_Norm + Edu_Norm + Net_Norm + Corr_Norm + GDP_Norm + Stab_Norm) / 6
+  )
+
+top10_2023 <- data_final %>% filter(Year == 2023) %>% arrange(desc(Media_Literacy_Index)) %>% head(10)
+data_2023 <- data_final %>% filter(Year == 2023)
+```
+Топ-10 Країн за рівнем медіаграмотності (2023)
+```{r}
+p1 <- ggplot(top10_2023, aes(x = reorder(Country, Media_Literacy_Index), y = Media_Literacy_Index, fill = Media_Literacy_Index)) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_viridis_c() +
+  labs(x = "Країна", y = "Індекс") +
+  theme_minimal()
+
+ggplotly(p1)
+```
+Кореляція: ВВП vs Індекс
+```{r}
+p2 <- ggplot(data_2023, aes(x = GDP_Per_Capita, y = Media_Literacy_Index, text = Country)) +
+  geom_point(color = "dodgerblue", alpha = 0.7, size = 2) +
+  geom_smooth(method = "lm", color = "red", se = FALSE, size = 0.5) +
+  labs(x = "ВВП ($)", y = "Індекс") +
+  theme_minimal()
+
+ggplotly(p2)
+```
+Динаміка лідерів (Топ-5) за 15 років
+```{r}
+top5_names <- top10_2023$Country[1:5]
+trends <- data_final %>% filter(Country %in% top5_names)
+
+p3 <- ggplot(trends, aes(x = Year, y = Media_Literacy_Index, color = Country)) +
+  geom_line(size = 1) +
+  labs(x = "Рік", y = "Індекс") +
+  theme_minimal()
+
+ggplotly(p3)
+```
